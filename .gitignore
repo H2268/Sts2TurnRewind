@@ -1,0 +1,14 @@
+# Build outputs
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+
+# Official STS2 ModUploader binaries (download separately from megacrit/sts2-mod-uploader)
+workshop_uploader/
+
+# Built DLL inside workshop staging folder
+workshop_workspace/content/*.dll

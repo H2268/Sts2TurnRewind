@@ -1,0 +1,32 @@
+[h1]Turn Rewind / 回合倒退[/h1]
+
+像《怪物火车2》一样，在《杀戮尖塔2》单人战斗中自由重开本回合、倒退回上一回合，甚至在战败界面起死回生！
+Rewind to the start of the current turn, previous turns, or recover from the defeat screen in Slay the Spire 2 singleplayer combat!
+
+[h2]功能特色 / Features[/h2]
+[list]
+[*] [b]重开本回合 (F4)[/b]：一键回到当前回合刚抽完牌的初始状态，重新规划出牌顺序。
+[*] [b]退回上一回合 (Backspace)[/b]：支持多回合历史快照栈（最多 60 回合），可连续回退到更早的回合。
+[*] [b]战败界面回退[/b]：不小心暴毙进入结算界面时，可直接点击倒退按钮（或按 F4 / Backspace）回到阵亡前的回合继续战斗，并自动补回存档。
+[*] [b]极简暗金图标 UI[/b]：两个高清矢量图标 + 回合数角标按钮紧贴在「结束回合」按钮上方，随结束回合按钮同步隐藏/显示，不遮挡手牌与弃牌堆。
+[*] [b]完整状态还原[/b]：同步还原血量、最大生命、格挡、能量、星辉、金币、手牌/抽牌/弃牌/消耗堆（含升级/费用/词条/附魔）、能力（Buff/Debuff）、充能球、箭矢、药水、遗物计数、敌人血量/意图/行动状态机/站位（支持击杀怪物复活与清除召唤物）、战斗历史及 RNG 随机种子。
+[*] [b]完整手柄焦点导航[/b]：战斗中从手牌按「下」或从怪物栏按「右」即可选中倒退按钮（带金色选中高亮，出牌瞄准时自动屏蔽防误触），战败界面同样支持手柄焦点选中触发。
+[*] [b]联机安全[/b]：仅在单人模式下自动启用，多人联机自动禁用，避免不同步问题。
+[/list]
+
+[h2]English Summary[/h2]
+[list]
+[*] [b]Restart Current Turn (F4)[/b]: Reset back to the start of your current turn right after drawing your hand.
+[*] [b]Rewind to Previous Turn (Backspace)[/b]: Multi-turn snapshot history (up to 60 turns) lets you step back through earlier turns.
+[*] [b]Defeat Screen Recovery[/b]: Click the rewind button (or press F4 / Backspace) on the defeat screen to jump back to your last turn and keep playing.
+[*] [b]Compact Icon UI[/b]: Clean obsidian-and-gold circular icon buttons with turn-number badges positioned cleanly above the End Turn button, automatically hiding during enemy turns.
+[*] [b]Full State Restore[/b]: Restores HP, Block, Energy, Stars, Gold, all card piles & modifiers, Powers, Orbs, Arrows, Potions, Relics, Enemy HP/Intents/StateMachines/Positions, CombatHistory, and RNG seeds.
+[*] [b]Controller Focus Navigation[/b]: Press Down from your hand (or Right past the rightmost enemy) to focus the rewind buttons with a golden focus highlight; automatically suppressed while targeting cards, and also supported on the defeat screen.
+[*] [b]Singleplayer Only[/b]: Automatically disabled in multiplayer/co-op to prevent desyncs.
+[/list]
+
+[h2]快捷键 / Hotkeys[/h2]
+[list]
+[*] [b]F4[/b]：重开当前回合 / Restart Current Turn
+[*] [b]Backspace[/b]：退回上一回合 / Rewind to Previous Turn
+[/list]

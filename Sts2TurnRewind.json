@@ -1,0 +1,12 @@
+{
+  "id": "Sts2TurnRewind",
+  "name": "Turn Rewind (回合倒退)",
+  "author": "Antigravity",
+  "description": "Rewind to the start of the current turn, previous turns, or recover from the defeat screen in singleplayer combat (F4 / Backspace).",
+  "version": "1.1.7",
+  "has_pck": false,
+  "has_dll": true,
+  "affects_gameplay": true,
+  "min_game_version": "0.115.0",
+  "dependencies": []
+}

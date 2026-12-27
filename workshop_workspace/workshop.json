@@ -1,0 +1,10 @@
+{
+  "title": "Turn Rewind (回合倒退)",
+  "visibility": "public",
+  "changeNote": "v1.1.7: Automatically hide and disable the defeat-screen rewind button (and hotkeys) after the player clicks Continue to enter the run summary screen.",
+  "tags": [
+    "Quality of Life"
+  ],
+  "dependencies": [],
+  "contentDescriptors": []
+}
