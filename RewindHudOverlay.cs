@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
@@ -605,6 +606,7 @@ internal sealed class RewindHudController
         btn.AddChild(badge);
 
         // Hover & controller-focus micro-animation
+        bool controllerPressed = false;
         void Highlight()
         {
             if (!btn.Disabled && GodotObject.IsInstanceValid(btn))
@@ -625,9 +627,41 @@ internal sealed class RewindHudController
         btn.FocusEntered += Highlight;
         btn.FocusExited += () =>
         {
+            controllerPressed = false;
             if (GodotObject.IsInstanceValid(btn))
             {
                 btn.Scale = Vector2.One;
+            }
+        };
+
+        // STS2 binds controller A / confirm-selection to MegaInput.select ("ui_select"),
+        // whereas Godot's built-in Button only activates on "ui_accept".
+        btn.GuiInput += (InputEvent inputEvent) =>
+        {
+            if (!GodotObject.IsInstanceValid(btn) || btn.Disabled || !btn.IsVisibleInTree())
+            {
+                controllerPressed = false;
+                return;
+            }
+
+            if (inputEvent.IsActionPressed(MegaInput.select) && !inputEvent.IsEcho())
+            {
+                if (btn.HasFocus())
+                {
+                    controllerPressed = true;
+                    btn.Scale = new Vector2(0.95f, 0.95f);
+                    btn.AcceptEvent();
+                }
+            }
+            else if (inputEvent.IsActionReleased(MegaInput.select))
+            {
+                if (controllerPressed)
+                {
+                    controllerPressed = false;
+                    btn.Scale = btn.HasFocus() ? new Vector2(1.10f, 1.10f) : Vector2.One;
+                    btn.AcceptEvent();
+                    btn.EmitSignal(BaseButton.SignalName.Pressed);
+                }
             }
         };
 

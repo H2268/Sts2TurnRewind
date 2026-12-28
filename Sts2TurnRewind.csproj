@@ -7,7 +7,9 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AssemblyName>Sts2TurnRewind</AssemblyName>
     <RootNamespace>Sts2TurnRewind</RootNamespace>
-    <Sts2GameDir>D:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</Sts2GameDir>
+    <Sts2GameDir Condition="'$(Sts2GameDir)' == '' And Exists('D:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2')">D:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</Sts2GameDir>
+    <Sts2GameDir Condition="'$(Sts2GameDir)' == '' And Exists('C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2')">C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</Sts2GameDir>
+    <Sts2GameDir Condition="'$(Sts2GameDir)' == ''">D:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</Sts2GameDir>
     <Sts2DataDir>$(Sts2GameDir)\data_sts2_windows_x86_64</Sts2DataDir>
   </PropertyGroup>
 
