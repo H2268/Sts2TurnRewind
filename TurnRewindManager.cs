@@ -17,6 +17,7 @@ using MegaCrit.Sts2.Core.Entities.UI;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes.Audio;
@@ -30,6 +31,7 @@ using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.Nodes.Vfx;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
@@ -774,6 +776,9 @@ internal static class TurnRewindManager
             // 10. Restore Card Piles + NPlayerHand visuals
             RestoreCardPilesAndHand(state, player, pcs, snapshot.Player, hand);
 
+            // 10b. Sync Regent's floating Sovereign Blade VFX nodes with the restored SovereignBlade cards
+            RestoreSovereignBladeVfx(player, pcs, combatRoomNode);
+
             // 11. Recalculate card values & refresh creature navigation
             pcs.RecalculateCardValues();
             combatRoomNode?.UpdateCreatureNavigation();
@@ -1198,5 +1203,45 @@ internal static class TurnRewindManager
             pile.AddInternal(clone, -1, silent: false);
         }
         pile.InvokeCardAddFinished();
+    }
+
+    private static void RestoreSovereignBladeVfx(Player player, PlayerCombatState pcs, NCombatRoom? combatRoomNode)
+    {
+        var playerNode = combatRoomNode?.GetCreatureNode(player.Creature);
+        if (playerNode == null || !GodotObject.IsInstanceValid(playerNode))
+        {
+            return;
+        }
+
+        // Remove all existing (now-orphaned) Sovereign Blade VFX nodes orbiting the player
+        foreach (var oldVfx in playerNode.GetChildren().OfType<NSovereignBladeVfx>().ToList())
+        {
+            if (GodotObject.IsInstanceValid(oldVfx))
+            {
+                playerNode.RemoveChildSafely(oldVfx);
+                oldVfx.QueueFreeSafely();
+            }
+        }
+
+        // Recreate fresh VFX nodes bound to the restored SovereignBlade CardModel instances
+        var blades = pcs.AllCards
+            .Where(c => !c.IsDupe && (c.Pile == null || c.Pile.Type != PileType.Exhaust))
+            .OfType<SovereignBlade>()
+            .ToList();
+
+        for (int i = 0; i < blades.Count; i++)
+        {
+            var blade = blades[i];
+            blade.CreatedThroughForge = true;
+
+            var vfx = NSovereignBladeVfx.Create(blade);
+            if (vfx != null)
+            {
+                playerNode.AddChildSafely(vfx);
+                vfx.Position = Vector2.Zero;
+                vfx.Forge(blade.DynamicVars.Damage.IntValue, showFlames: false);
+                vfx.OrbitProgress = (float)i / blades.Count;
+            }
+        }
     }
 }
