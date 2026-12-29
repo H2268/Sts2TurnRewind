@@ -1,7 +1,7 @@
 {
   "title": "Turn Rewind (回合倒退)",
   "visibility": "public",
-  "changeNote": "v1.1.9: Fix Regent's floating Sovereign Blade VFX duplicating after rewinding turns.",
+  "changeNote": "v1.1.10: Replay interactive start-of-turn relics and powers (e.g., Gambling Chip, Toolbox, Choices Paradox, Tools of the Trade) when rewinding to that turn.",
   "tags": [
     "Quality of Life"
   ],

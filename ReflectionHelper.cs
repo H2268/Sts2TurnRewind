@@ -31,6 +31,8 @@ internal static class ReflectionHelper
     internal static readonly PropertyInfo? CmPlayerActionsDisabled = typeof(CombatManager).GetProperty("PlayerActionsDisabled", AnyInstance);
     internal static readonly MethodInfo? CmAwaitTurnEndAndSwitchSides = typeof(CombatManager).GetMethod("AwaitTurnEndAndSwitchSides", AnyInstance);
     internal static readonly MethodInfo? CmStartTurn = typeof(CombatManager).GetMethod("StartTurn", AnyInstance);
+    internal static readonly MethodInfo? CmSetupPlayerTurn = typeof(CombatManager).GetMethod("SetupPlayerTurn", AnyInstance);
+    internal static readonly MethodInfo? CmRunAutoPrePlayPhase = typeof(CombatManager).GetMethod("RunAutoPrePlayPhase", AnyInstance);
 
     // CombatState
     internal static readonly FieldInfo? CsAllies = typeof(CombatState).GetField("_allies", AnyInstance);

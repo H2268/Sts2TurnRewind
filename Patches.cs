@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
@@ -127,6 +128,13 @@ internal static class Patches
     private static void NGameOverScreen_OpenSummaryScreen_Postfix(NGameOverScreen __instance)
     {
         RewindHudController.HideGameOverRewindButton(__instance);
+    }
+
+    [HarmonyPatch(typeof(CombatManager), "SetupPlayerTurn")]
+    [HarmonyPrefix]
+    private static void CombatManager_SetupPlayerTurn_Prefix(object turnState, Player player)
+    {
+        TurnRewindManager.OnBeforeSetupPlayerTurn(turnState, player);
     }
 
     [HarmonyPatch(typeof(RunManager), nameof(RunManager.CleanUp))]

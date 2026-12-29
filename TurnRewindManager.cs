@@ -16,6 +16,7 @@ using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Entities.UI;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
@@ -45,6 +46,8 @@ internal static class TurnRewindManager
     private static bool _isRestoring;
     private static PlayerCombatState? _waitingPcs;
     private static CombatState? _waitingCombatState;
+    private static bool _waitingShouldCaptureOnPlay;
+    private static TurnSnapshot? _pendingPreSetupSnapshot;
 
     internal static event Action? StateChanged;
     internal static event Action<string>? ToastRequested;
@@ -141,6 +144,7 @@ internal static class TurnRewindManager
     internal static void ClearSnapshots()
     {
         CancelPendingPhaseCapture();
+        _pendingPreSetupSnapshot = null;
         Snapshots.Clear();
         StateChanged?.Invoke();
     }
@@ -152,14 +156,25 @@ internal static class TurnRewindManager
             _waitingPcs.PlayerTurnPhaseChanged -= OnPendingPlayerTurnPhaseChanged;
             _waitingPcs = null;
             _waitingCombatState = null;
+            _waitingShouldCaptureOnPlay = false;
         }
+    }
+
+    private static void WatchPhaseUntilPlay(PlayerCombatState pcs, CombatState? state, bool captureOnPlay)
+    {
+        CancelPendingPhaseCapture();
+        _waitingPcs = pcs;
+        _waitingCombatState = state;
+        _waitingShouldCaptureOnPlay = captureOnPlay;
+        pcs.PlayerTurnPhaseChanged += OnPendingPlayerTurnPhaseChanged;
     }
 
     private static void OnPendingPlayerTurnPhaseChanged()
     {
         var pcs = _waitingPcs;
         var state = _waitingCombatState;
-        if (pcs == null || state == null)
+        bool shouldCapture = _waitingShouldCaptureOnPlay;
+        if (pcs == null)
         {
             CancelPendingPhaseCapture();
             return;
@@ -168,10 +183,43 @@ internal static class TurnRewindManager
         if (pcs.Phase == PlayerTurnPhase.Play)
         {
             CancelPendingPhaseCapture();
-            if (!_isRestoring && state.CurrentSide == CombatSide.Player && IsSingleplayerCombat(state))
+            if (shouldCapture && state != null && !_isRestoring && state.CurrentSide == CombatSide.Player && IsSingleplayerCombat(state))
             {
                 CaptureAndStoreSnapshot(state);
             }
+            else
+            {
+                StateChanged?.Invoke();
+            }
+        }
+    }
+
+    internal static void OnBeforeSetupPlayerTurn(object turnState, Player player)
+    {
+        if (_isRestoring)
+        {
+            return;
+        }
+
+        var state = ReflectionHelper.GetTurnStateProperty(turnState, "State") as CombatState;
+        if (state == null || state.CurrentSide != CombatSide.Player || !IsSingleplayerCombat(state))
+        {
+            return;
+        }
+
+        if (player != LocalContext.GetMe(state))
+        {
+            return;
+        }
+
+        try
+        {
+            _pendingPreSetupSnapshot = CaptureSnapshot(state, isPreSetup: true);
+        }
+        catch (Exception ex)
+        {
+            _pendingPreSetupSnapshot = null;
+            ModEntry.Logger.Error($"Failed to capture pre-setup TurnSnapshot: {ex}");
         }
     }
 
@@ -201,17 +249,31 @@ internal static class TurnRewindManager
             return;
         }
 
-        // If a start-of-turn relic/effect is paused waiting for player choice (e.g. choose a card to exhaust/discard),
-        // Phase is still Start/AutoPrePlay. Wait until Phase becomes Play so the snapshot includes the relic's effect!
+        // If a start-of-turn relic/power/card is paused waiting for player choice (e.g. Gambling Chip, Toolbox,
+        // Choices Paradox, Tools of the Trade, Mayhem -> choice), Phase is still Start/AutoPrePlay.
+        // Store the pre-SetupPlayerTurn snapshot so rewinding to this turn replays the start-of-turn choice cleanly!
         if (pcs.Phase != PlayerTurnPhase.Play)
         {
-            _waitingPcs = pcs;
-            _waitingCombatState = state;
-            pcs.PlayerTurnPhaseChanged += OnPendingPlayerTurnPhaseChanged;
+            var preSetup = _pendingPreSetupSnapshot;
+            _pendingPreSetupSnapshot = null;
+
+            if (preSetup != null &&
+                preSetup.RoundNumber == state.RoundNumber &&
+                preSetup.PlayerTurnNumber == pcs.TurnNumber)
+            {
+                StoreSnapshot(preSetup);
+                WatchPhaseUntilPlay(pcs, state, captureOnPlay: false);
+                ModEntry.Logger.Info($"Turn {pcs.TurnNumber} started in Phase={pcs.Phase}; stored pre-setup snapshot so interactive start-of-turn relics/effects replay on rewind.");
+                return;
+            }
+
+            // Fallback if pre-setup snapshot was unavailable
+            WatchPhaseUntilPlay(pcs, state, captureOnPlay: true);
             ModEntry.Logger.Info($"Turn {pcs.TurnNumber} started in Phase={pcs.Phase}; deferring snapshot until PlayerTurnPhase.Play.");
             return;
         }
 
+        _pendingPreSetupSnapshot = null;
         CaptureAndStoreSnapshot(state);
     }
 
@@ -219,33 +281,38 @@ internal static class TurnRewindManager
     {
         try
         {
-            var snapshot = CaptureSnapshot(state);
+            var snapshot = CaptureSnapshot(state, isPreSetup: false);
             if (snapshot != null)
             {
-                // Avoid duplicate snapshot for the same round+turn if TurnStarted ever re-fires
-                if (Snapshots.Count > 0 &&
-                    Snapshots[^1].RoundNumber == snapshot.RoundNumber &&
-                    Snapshots[^1].PlayerTurnNumber == snapshot.PlayerTurnNumber)
-                {
-                    Snapshots[^1] = snapshot;
-                }
-                else
-                {
-                    Snapshots.Add(snapshot);
-                    if (Snapshots.Count > MaxSnapshots)
-                    {
-                        Snapshots.RemoveAt(0);
-                    }
-                }
-
-                ModEntry.Logger.Info($"Captured TurnSnapshot: Round {snapshot.RoundNumber}, Turn {snapshot.PlayerTurnNumber} (total: {Snapshots.Count})");
-                StateChanged?.Invoke();
+                StoreSnapshot(snapshot);
             }
         }
         catch (Exception ex)
         {
             ModEntry.Logger.Error($"Failed to capture TurnSnapshot: {ex}");
         }
+    }
+
+    private static void StoreSnapshot(TurnSnapshot snapshot)
+    {
+        // Avoid duplicate snapshot for the same round+turn if TurnStarted ever re-fires
+        if (Snapshots.Count > 0 &&
+            Snapshots[^1].RoundNumber == snapshot.RoundNumber &&
+            Snapshots[^1].PlayerTurnNumber == snapshot.PlayerTurnNumber)
+        {
+            Snapshots[^1] = snapshot;
+        }
+        else
+        {
+            Snapshots.Add(snapshot);
+            if (Snapshots.Count > MaxSnapshots)
+            {
+                Snapshots.RemoveAt(0);
+            }
+        }
+
+        ModEntry.Logger.Info($"Captured TurnSnapshot: Round {snapshot.RoundNumber}, Turn {snapshot.PlayerTurnNumber}, PreSetup={snapshot.IsPreSetupSnapshot} (total: {Snapshots.Count})");
+        StateChanged?.Invoke();
     }
 
     internal static bool RewindCurrentTurn()
@@ -261,6 +328,10 @@ internal static class TurnRewindManager
         bool ok = RestoreSnapshotInPlace(state, snapshot, fromGameOver: false);
         if (ok)
         {
+            if (snapshot.IsPreSetupSnapshot && LocalContext.GetMe(state) is Player player)
+            {
+                TaskHelper.RunSafely(ReplayPlayerTurnSetupAsync(state, player));
+            }
             ToastRequested?.Invoke($"已重开 第 {snapshot.PlayerTurnNumber} 回合");
         }
         return ok;
@@ -287,6 +358,10 @@ internal static class TurnRewindManager
         if (ok)
         {
             Snapshots.RemoveAt(Snapshots.Count - 1);
+            if (target.IsPreSetupSnapshot && LocalContext.GetMe(state) is Player player)
+            {
+                TaskHelper.RunSafely(ReplayPlayerTurnSetupAsync(state, player));
+            }
             ToastRequested?.Invoke($"已倒退回 第 {target.PlayerTurnNumber} 回合开始");
             StateChanged?.Invoke();
         }
@@ -311,6 +386,7 @@ internal static class TurnRewindManager
         var snapshot = Snapshots[^1];
         ModEntry.Logger.Info($"Rewinding from Game Over to Round {snapshot.RoundNumber}, Turn {snapshot.PlayerTurnNumber}...");
 
+        bool startedAsyncReplay = false;
         try
         {
             _isRestoring = true;
@@ -450,6 +526,13 @@ internal static class TurnRewindManager
             ReflectionHelper.CmTurnLoopTask?.SetValue(cm, newLoop);
             TaskHelper.RunSafely(newLoop);
 
+            // 8b. If this turn had interactive start-of-turn choices (e.g. Gambling Chip), replay SetupPlayerTurn
+            if (snapshot.IsPreSetupSnapshot && LocalContext.GetMe(room.CombatState) is Player replayPlayer)
+            {
+                startedAsyncReplay = true;
+                TaskHelper.RunSafely(ReplayPlayerTurnSetupAsync(room.CombatState, replayPlayer));
+            }
+
             // 9. Re-save the run so DeleteCurrentRun() from OnEnded doesn't leave save missing
             TaskHelper.RunSafely(SaveManager.Instance.SaveRun(null));
 
@@ -462,7 +545,10 @@ internal static class TurnRewindManager
         }
         finally
         {
-            _isRestoring = false;
+            if (!startedAsyncReplay)
+            {
+                _isRestoring = false;
+            }
         }
     }
 
@@ -526,7 +612,104 @@ internal static class TurnRewindManager
         }
     }
 
-    private static TurnSnapshot? CaptureSnapshot(CombatState state)
+    private static async Task ReplayPlayerTurnSetupAsync(CombatState state, Player player)
+    {
+        var cm = CombatManager.Instance;
+        var turnState = ReflectionHelper.GetTurnState();
+        var setupMethod = ReflectionHelper.CmSetupPlayerTurn;
+        var autoPrePlayMethod = ReflectionHelper.CmRunAutoPrePlayPhase;
+
+        if (turnState == null || setupMethod == null || autoPrePlayMethod == null || !LocalContext.NetId.HasValue)
+        {
+            ModEntry.Logger.Error("Cannot replay player turn setup: missing turnState, reflected methods, or LocalContext.NetId.");
+            if (player.PlayerCombatState != null)
+            {
+                player.PlayerCombatState.Phase = PlayerTurnPhase.Play;
+            }
+            StateChanged?.Invoke();
+            return;
+        }
+
+        _isRestoring = true;
+        try
+        {
+            RunManager.Instance.ActionExecutor.Pause();
+            RunManager.Instance.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.NotPlayPhase);
+
+            var playerChoiceContext = new HookPlayerChoiceContext(player, LocalContext.NetId.Value, GameActionType.CombatPlayPhaseOnly);
+            var setupTask = (Task)setupMethod.Invoke(cm, new object[] { turnState, player, playerChoiceContext })!;
+            await playerChoiceContext.WaitForPauseOrCompletionWithoutAssigningTask(setupTask);
+
+            if (!cm.IsInProgress)
+            {
+                return;
+            }
+
+            var creaturesStartingTurn = state.CreaturesOnCurrentSide.ToList();
+            await Hook.AfterSideTurnStart(state, CombatSide.Player, creaturesStartingTurn);
+
+            if (!cm.IsInProgress)
+            {
+                return;
+            }
+
+            if (player.PlayerCombatState != null && LocalContext.NetId.HasValue)
+            {
+                var orbChoiceContext = new HookPlayerChoiceContext(player, LocalContext.NetId.Value, GameActionType.CombatPlayPhaseOnly);
+                var orbTask = player.PlayerCombatState.OrbQueue.AfterTurnStart(orbChoiceContext);
+                await orbChoiceContext.AssignTaskAndWaitForPauseOrCompletion(orbTask);
+            }
+
+            if (!cm.IsInProgress)
+            {
+                return;
+            }
+
+            if (!player.Creature.IsDead)
+            {
+                var autoPrePlayTask = (Task)autoPrePlayMethod.Invoke(cm, new object[] { turnState, playerChoiceContext, setupTask, player })!;
+                await playerChoiceContext.AssignTaskAndWaitForPauseOrCompletion(autoPrePlayTask);
+            }
+
+            await cm.CheckWinCondition();
+
+            if (cm.IsInProgress)
+            {
+                RunManager.Instance.ActionExecutor.Unpause();
+                RunManager.Instance.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.PlayPhase);
+            }
+
+            var pcs = player.PlayerCombatState;
+            if (pcs != null && pcs.Phase != PlayerTurnPhase.Play)
+            {
+                WatchPhaseUntilPlay(pcs, state, captureOnPlay: false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            ModEntry.Logger.Info("Replayed player turn setup cancelled cleanly on combat teardown.");
+        }
+        catch (Exception ex)
+        {
+            ModEntry.Logger.Error($"ReplayPlayerTurnSetupAsync failed: {ex}");
+            if (cm.IsInProgress)
+            {
+                RunManager.Instance.ActionExecutor.Unpause();
+                RunManager.Instance.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.PlayPhase);
+                if (player.PlayerCombatState != null)
+                {
+                    player.PlayerCombatState.Phase = PlayerTurnPhase.Play;
+                }
+            }
+        }
+        finally
+        {
+            _isRestoring = false;
+            StateChanged?.Invoke();
+        }
+    }
+
+    private static TurnSnapshot? CaptureSnapshot(CombatState state, bool isPreSetup)
     {
         var player = LocalContext.GetMe(state);
         var pcs = player?.PlayerCombatState;
@@ -569,6 +752,7 @@ internal static class TurnRewindManager
         {
             RoundNumber = state.RoundNumber,
             PlayerTurnNumber = pcs.TurnNumber,
+            IsPreSetupSnapshot = isPreSetup,
             NextCreatureId = nextCreatureId,
             RunRng = state.RunState.Rng.ToSerializable(),
             CombatHistoryEntries = historyEntries,
@@ -757,7 +941,7 @@ internal static class TurnRewindManager
             player.MaxEnergy = snapshot.Player.MaxEnergy;
             player.BaseOrbSlotCount = snapshot.Player.BaseOrbSlotCount;
             ReflectionHelper.PcsTurnNumber?.SetValue(pcs, snapshot.Player.TurnNumber);
-            pcs.Phase = PlayerTurnPhase.Play;
+            pcs.Phase = snapshot.IsPreSetupSnapshot ? PlayerTurnPhase.Start : PlayerTurnPhase.Play;
             pcs.Energy = snapshot.Player.Energy;
             pcs.Stars = snapshot.Player.Stars;
 

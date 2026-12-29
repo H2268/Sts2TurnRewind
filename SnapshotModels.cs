@@ -17,6 +17,12 @@ internal sealed class TurnSnapshot
 {
     public int RoundNumber { get; init; }
     public int PlayerTurnNumber { get; init; }
+    /// <summary>
+    /// True when captured right before CombatManager.SetupPlayerTurn (for turns that trigger interactive
+    /// start-of-turn choices such as Gambling Chip, Toolbox, Choices Paradox, Tools of the Trade, etc.).
+    /// Restoring this snapshot replays SetupPlayerTurn + AfterSideTurnStart + OrbQueue + AutoPrePlay.
+    /// </summary>
+    public bool IsPreSetupSnapshot { get; init; }
     public uint NextCreatureId { get; init; }
     public SerializableRunRngSet RunRng { get; init; } = null!;
     public List<CombatHistoryEntry> CombatHistoryEntries { get; init; } = new();
